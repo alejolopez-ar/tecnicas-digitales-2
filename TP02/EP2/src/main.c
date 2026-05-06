@@ -143,7 +143,7 @@ void main(void)
 
     // Variables para guardar el momento del último cambio de cada LED
     uint32_t ultimo_tick_pc13 = tick;
-
+    uint32_t ultimo_tick_adc = tick;
 
     while (1)
     {
@@ -152,24 +152,26 @@ void main(void)
             GPIOC_ODR ^= GPIOC13; // Alterna el estado del pin mediante XOR
             ultimo_tick_pc13 = tick;
         }
-
-        // Leer el valor del ADC
-        ADC_read();
-        //enciende los leds de acuerdo al valor del ADC 5 leds
-        if (adc_value < 820) {
-            GPIOB_ODR |= 0b00000010; // Enciende LED1
-        }
-        if (adc_value >= 820 && adc_value < 1640) {
-            GPIOB_ODR |= 0b00001010; // Enciende LED2
-        } 
-        if (adc_value >= 1640 && adc_value < 2460) {
-            GPIOB_ODR |= 0b00011010; // Enciende LED3
-        } 
-        if (adc_value >= 2460 && adc_value < 3280) {
-            GPIOB_ODR |= 0b00111010; // Enciende LED4
-        } 
-        if (adc_value >= 3280 && adc_value < 4096) {
-            GPIOB_ODR |= 0b01111010; // Enciende LED5
+        
+        if ((tick - ultimo_tick_adc) >= 10000) {
+                ADC_read();
+            //enciende los leds de acuerdo al valor del ADC 5 leds
+            if (adc_value < 820) {
+                GPIOB_ODR |= 0b00000010; // Enciende LED1
+            }
+            if (adc_value >= 820 && adc_value < 1640) {
+                GPIOB_ODR |= 0b00001010; // Enciende LED2
+            } 
+            if (adc_value >= 1640 && adc_value < 2460) {
+                GPIOB_ODR |= 0b00011010; // Enciende LED3
+            } 
+            if (adc_value >= 2460 && adc_value < 3280) {
+                GPIOB_ODR |= 0b00111010; // Enciende LED4
+            } 
+            if (adc_value >= 3280 && adc_value < 4096) {
+                GPIOB_ODR |= 0b01111010; // Enciende LED5
+            }
+                ultimo_tick_adc = tick;
         }
     }
 }
