@@ -7,3 +7,5 @@ build/
 *.swo
 
 .gdb_history
+
+rtos/
