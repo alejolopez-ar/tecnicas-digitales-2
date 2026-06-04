@@ -103,7 +103,6 @@ int main(void)
     // Variables para guardar el momento del último cambio de cada LED
     uint32_t ultimo_tick_pc13 = tick;
     uint32_t ultimo_tick_adc = tick;
-    volatile float temperature_c = 0.0f;
     
     while (1)
     {
