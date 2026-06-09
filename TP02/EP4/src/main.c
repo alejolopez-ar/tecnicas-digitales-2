@@ -29,31 +29,65 @@ void usart_init(void)
     NVIC_SetPriority(USART1_IRQn, 2); // Establecer prioridad de la interrupción de USART1
 }
 
+#define RX_BUFFER_SIZE  32
+#define TX_BUFFER_SIZE  128
+#define IDLE_MS         50   // ms sin recibir = mensaje terminado
+
+// --- RX ---
+volatile char rx_buffer[RX_BUFFER_SIZE];
+volatile uint32_t buffer_index = 0;
+volatile uint32_t last_rx_tick = 0;
+
+// --- TX ring buffer ---
+// main escribe en HEAD, ISR lee de TAIL.
+// Empty: head == tail.  Full: (head+1) % SIZE == tail.
+volatile char tx_buffer[TX_BUFFER_SIZE];
+volatile uint32_t tx_head = 0;
+volatile uint32_t tx_tail = 0;
+
+// BACKEND: encola un byte en el ring y arranca el envío si estaba dormido.
+// Solo bloquea si el buffer está lleno.
 void usart_send_char(char c)
 {
-    while (!(USART1->SR & USART_SR_TXE));   // espera buffer TX libre
-    USART1->DR = c;
+    uint32_t next = (tx_head + 1) % TX_BUFFER_SIZE;
+    while (next == tx_tail);                  // espera si el buffer está lleno
+    tx_buffer[tx_head] = c;
+    tx_head = next;
+    USART1->CR1 |= USART_CR1_TXEIE;           // kick-off (idempotente)
 }
 
-void usart_send_string(const char *s)
+// FRONTEND: lo que usa el usuario.
+void print_char(char c)
+{
+    usart_send_char(c);
+}
+
+void print_string(const char *s)
 {
     while (*s) usart_send_char(*s++);
 }
 
-#define BUFFER_SIZE 32
-#define IDLE_MS     50   // ms sin recibir = mensaje terminado
+void USART1_IRQHandler(void)
+{
+    uint32_t sr = USART1->SR;
 
-volatile char buffer[BUFFER_SIZE];
-volatile uint32_t buffer_index = 0;
-volatile uint32_t last_rx_tick = 0;
-
-void USART1_IRQHandler(void){
-    if(USART1->SR & USART_SR_RXNE) {
-        char received = USART1->DR;                  // leer DR limpia RXNE
-        if (buffer_index < BUFFER_SIZE) {
-            buffer[buffer_index++] = received;
+    // --- RX ---
+    if (sr & USART_SR_RXNE) {
+        char received = USART1->DR;           // leer DR limpia RXNE
+        if (buffer_index < RX_BUFFER_SIZE) {
+            rx_buffer[buffer_index++] = received;
         }
         last_rx_tick = tick;
+    }
+
+    // --- TX --- (solo si lo pedimos con TXEIE)
+    if ((sr & USART_SR_TXE) && (USART1->CR1 & USART_CR1_TXEIE)) {
+        if (tx_head == tx_tail) {
+            USART1->CR1 &= ~USART_CR1_TXEIE;  // buffer vacío -> apagar IRQ
+        } else {
+            USART1->DR = tx_buffer[tx_tail];  // escribir DR limpia TXE
+            tx_tail = (tx_tail + 1) % TX_BUFFER_SIZE;
+        }
     }
 }
 
@@ -90,8 +124,8 @@ int main(void)
         }
 
         if ((tick - last_tx) >= 1000) {
-            //usart_send_string("Hola desde USART1!\r\n");
-        last_tx = tick;
+            //print_string("Hola desde USART1!\r\n");
+            last_tx = tick;
         }
 
         if (buffer_index > 0 && (tick - last_rx_tick) >= IDLE_MS) {
@@ -103,10 +137,11 @@ int main(void)
             __enable_irq();
 
             for (uint32_t i = 0; i < n; i++) {
-                usart_send_char(buffer[i]);
+                print_char(rx_buffer[i]);
             }
-            usart_send_string("\r\n");
+            print_string("\r\n");
         }
     }
+
     return 0;
 }
