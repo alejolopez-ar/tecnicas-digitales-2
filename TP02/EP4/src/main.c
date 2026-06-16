@@ -21,7 +21,7 @@ void usart_init(void)
     // Configuración del USART1 para transmisión a 9600 baudios
     RCC->APB2ENR |= RCC_APB2ENR_USART1EN; // Habilitar el reloj para USART1
 
-    USART1->BRR = SystemCoreClock / 9600; // Configurar el baud rate (magia)
+    USART1->BRR = SystemCoreClock / 9600; // Configurar el baud rate
     USART1->CR1 = USART_CR1_TE | USART_CR1_UE |
                   USART_CR1_RE | USART_CR1_RXNEIE;
 
@@ -29,66 +29,81 @@ void usart_init(void)
     NVIC_SetPriority(USART1_IRQn, 2); // Establecer prioridad de la interrupción de USART1
 }
 
-#define RX_BUFFER_SIZE  32
-#define TX_BUFFER_SIZE  128
-#define IDLE_MS         50   // ms sin recibir = mensaje terminado
-
-// --- RX ---
-volatile char rx_buffer[RX_BUFFER_SIZE];
-volatile uint32_t buffer_index = 0;
-volatile uint32_t last_rx_tick = 0;
-
-// --- TX ring buffer ---
-// main escribe en HEAD, ISR lee de TAIL.
-// Empty: head == tail.  Full: (head+1) % SIZE == tail.
-volatile char tx_buffer[TX_BUFFER_SIZE];
-volatile uint32_t tx_head = 0;
-volatile uint32_t tx_tail = 0;
-
-// BACKEND: encola un byte en el ring y arranca el envío si estaba dormido.
-// Solo bloquea si el buffer está lleno.
 void usart_send_char(char c)
 {
-    uint32_t next = (tx_head + 1) % TX_BUFFER_SIZE;
-    while (next == tx_tail);                  // espera si el buffer está lleno
-    tx_buffer[tx_head] = c;
-    tx_head = next;
-    USART1->CR1 |= USART_CR1_TXEIE;           // kick-off (idempotente)
+    while (!(USART1->SR & USART_SR_TXE));   // espera buffer TX libre
+    USART1->DR = c;
 }
 
-// FRONTEND: lo que usa el usuario.
-void print_char(char c)
-{
-    usart_send_char(c);
-}
-
-void print_string(const char *s)
+void usart_send_string(const char *s)
 {
     while (*s) usart_send_char(*s++);
 }
 
-void USART1_IRQHandler(void)
+#define BUFFER_SIZE 32
+
+
+volatile char buffer[BUFFER_SIZE];
+volatile uint32_t buffer_index = 0;
+volatile uint32_t last_rx_tick = 0;
+volatile uint32_t adc_value = 0;
+
+void USART1_IRQHandler(void){
+    if(USART1->SR & USART_SR_RXNE) {
+        char received = USART1->DR;                  // leer DR limpia RXNE
+        if (buffer_index < BUFFER_SIZE) {
+            buffer[buffer_index++] = received;
+        }
+    }
+}
+
+
+int str_cmp(const char *a, const char *b){
+    while (*a && (*a == *b)) {
+        a++;
+        b++;
+    }
+    return (unsigned char)*a - (unsigned char)*b;
+}
+
+void ADC_read(void)
 {
-    uint32_t sr = USART1->SR;
+        // Leer ADC externo PA1 (canal 1)
+        ADC1->SQR3 = 1; // Canal 1 en la primera posición de la secuencia
+        ADC1->CR2 |= ADC_CR2_SWSTART; // Iniciar conversión (SWSTART)
+        while (!(ADC1->SR & ADC_SR_EOC)); // Esperar a que la conversión termine (EOC)
+        adc_value = ADC1->DR; // Leer el valor del ADC externo
 
-    // --- RX ---
-    if (sr & USART_SR_RXNE) {
-        char received = USART1->DR;           // leer DR limpia RXNE
-        if (buffer_index < RX_BUFFER_SIZE) {
-            rx_buffer[buffer_index++] = received;
-        }
-        last_rx_tick = tick;
-    }
+}
 
-    // --- TX --- (solo si lo pedimos con TXEIE)
-    if ((sr & USART_SR_TXE) && (USART1->CR1 & USART_CR1_TXEIE)) {
-        if (tx_head == tx_tail) {
-            USART1->CR1 &= ~USART_CR1_TXEIE;  // buffer vacío -> apagar IRQ
-        } else {
-            USART1->DR = tx_buffer[tx_tail];  // escribir DR limpia TXE
-            tx_tail = (tx_tail + 1) % TX_BUFFER_SIZE;
-        }
+void ADC_init(void)
+{
+    ADC1->CR2 |= ADC_CR2_ADON;        // ADON: encender el ADC (primer pulso = power up)
+    ADC1->CR2 |= ADC_CR2_EXTSEL;     // EXTSEL = 111: software trigger (SWSTART)
+    ADC1->CR2 |= ADC_CR2_EXTTRIG;       // EXTTRIG: habilitar disparo por evento externo
+    ADC1->CR2 |= ADC_CR2_TSVREFE;       // TSVREFE: habilitar sensor de temperatura (canal 16)
+    ADC1->SQR3 = 1;               // canal 1 (PA1) por defecto
+    ADC1->SMPR1 |= ADC_SMPR1_SMP16;   // 0b111 en el campo SMP16
+    ADC1->SMPR2 &= ~ADC_SMPR2_SMP1;                       // limpiar campo SMP1
+    ADC1->SMPR2 |= ADC_SMPR2_SMP1_0 | ADC_SMPR2_SMP1_1;   // 0b011 = 28.5 ciclos
+}
+
+uint8_t u16_to_str(uint16_t val, char *buf)
+{
+    char tmp[5];
+    uint8_t i = 0;
+
+    do {
+        tmp[i++] = '0' + (val % 10);
+        val /= 10;
+    } while (val);
+
+    uint8_t len = i;
+    for (uint8_t j = 0; j < len; j++) {
+        buf[j] = tmp[len - 1 - j];  // se invierte: salió al revés
     }
+    buf[len] = '\0';
+    return len;
 }
 
 int main(void)
@@ -96,7 +111,14 @@ int main(void)
     // Habilitar clocks antes de tocar cualquier periferico
     RCC->APB2ENR |= RCC_APB2ENR_AFIOEN 
                     | RCC_APB2ENR_IOPCEN 
-                    | RCC_APB2ENR_IOPAEN;
+                    | RCC_APB2ENR_IOPAEN
+                    | RCC_APB2ENR_ADC1EN
+                    | RCC_APB2ENR_IOPBEN;
+
+        // Baja el CLock del ADC a 12MHz 
+    RCC->CFGR &= ~RCC_CFGR_ADCPRE;       // limpiar
+    RCC->CFGR |= RCC_CFGR_ADCPRE_DIV6;   // PCLK2 /6 = 12 MHz
+
 
     // PC13 output 2MHz push-pull
     GPIOC->CRH &= ~(GPIO_CRH_MODE13 | GPIO_CRH_CNF13);   // limpiar MODE+CNF de pin 13
@@ -105,15 +127,23 @@ int main(void)
     GPIOA->CRH &= ~(GPIO_CRH_MODE9 | GPIO_CRH_CNF9);   // limpiar MODE+CNF de pin A9
     GPIOA->CRH |= GPIO_CRH_MODE9 | GPIO_CRH_CNF9_1;     // MODE=11 (50 MHz), CNF=10 Alternate function push-pull   
 
-    GPIOA->CRH &= ~(GPIO_CRH_MODE10 | GPIO_CRH_CNF10);   // limpiar MODE+CNF de pin A10
-    GPIOA->CRH |= GPIO_CRH_CNF10_1;                     // MODE=00 input, CNF=01 floating input
+    // PA1 como entrada analógica (MODE=00, CNF=00)
+    GPIOA->CRL &= ~(GPIO_CRL_MODE1 | GPIO_CRL_CNF1);     // pin 1: analog inpu
+
+    // PB8 al PB12 output 2MHz push-pull
+    GPIOB->CRH &= 0xFFF00000;
+    GPIOB->CRH |= 0x00022222;
+
     systick_init_ms();
     usart_init();
+    ADC_init();
+    // PA1 como entrada analógica (MODE=00, CNF=00)
+    GPIOA->CRL &= ~(GPIO_CRL_MODE1 | GPIO_CRL_CNF1);     // pin 1: analog input
 
+    
 
     // Variables para guardar el momento del último cambio de cada LED
     uint32_t ultimo_tick_pc13 = tick;
-    uint32_t last_tx = tick;
 
     while (1)
     {
@@ -123,12 +153,8 @@ int main(void)
             ultimo_tick_pc13 = tick;
         }
 
-        if ((tick - last_tx) >= 1000) {
-            //print_string("Hola desde USART1!\r\n");
-            last_tx = tick;
-        }
 
-        if (buffer_index > 0 && (tick - last_rx_tick) >= IDLE_MS) {
+        if (buffer_index > 0 && buffer[buffer_index-1] == '\n') {
             // snapshot atómico: capturar índice y resetearlo con IRQ desactivada
             // un instante, así no se pierde nada si llega un char en el medio
             __disable_irq();
@@ -136,12 +162,24 @@ int main(void)
             buffer_index = 0;
             __enable_irq();
 
-            for (uint32_t i = 0; i < n; i++) {
-                print_char(rx_buffer[i]);
+            //for (uint32_t i = 0; i < n; i++) {
+            //   usart_send_char(buffer[i]);
+            //}
+            buffer[n-1]=0;
+            if(str_cmp(buffer,"LED1ON\0") == 0){
+                GPIOB->ODR |= GPIO_ODR_ODR8;
+            }else if(str_cmp(buffer,"LED1OFF\0") == 0){
+                GPIOB->ODR &= ~GPIO_ODR_ODR8;
+            }else if(str_cmp(buffer,"ADC1\0") == 0){
+                char adcstring[5];
+                ADC_read();
+                usart_send_string("Valor del ADC= ");
+                u16_to_str(adc_value,adcstring);
+                usart_send_string(adcstring);
+                usart_send_char('\n');
             }
-            print_string("\r\n");
         }
-    }
 
+    }
     return 0;
 }
