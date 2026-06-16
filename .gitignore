@@ -1,5 +1,7 @@
 # Build artifacts
 build/
+*.o
+*.d
 
 # Editor
 .vscode/
