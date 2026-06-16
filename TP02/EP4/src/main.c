@@ -21,7 +21,7 @@ void usart_init(void)
     // Configuración del USART1 para transmisión a 9600 baudios
     RCC->APB2ENR |= RCC_APB2ENR_USART1EN; // Habilitar el reloj para USART1
 
-    USART1->BRR = SystemCoreClock / 9600; // Configurar el baud rate (magia)
+    USART1->BRR = SystemCoreClock / 9600; // Configurar el baud rate
     USART1->CR1 = USART_CR1_TE | USART_CR1_UE |
                   USART_CR1_RE | USART_CR1_RXNEIE;
 
