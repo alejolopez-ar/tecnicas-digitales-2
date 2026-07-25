@@ -20,7 +20,7 @@ void pwm_init(){
     TIM4->CCER |=  TIM_CCER_CC1E; //habilita salida en el ch1
     TIM4->PSC = 71;     // 72MHz / 72 = 1MHz
     TIM4->ARR = 999;    // 1MHz / 1000 = 1kHz
-    TIM4->CR1 |= TIM_CR1_CEN;
+    TIM4->CR1 |= TIM_CR1_CEN; //habilita el timer
 }
 
 void pwm_set_duty(uint16_t duty){
@@ -65,7 +65,7 @@ int main(void)
         if ((tick - ultimo_tick_pwm) >= 5) {     // 5 ms por paso -> ~5s por sweep
             x++;
             if (x > 999) x = 0;
-            uint32_t duty = (uint32_t)x * x / 999;   // gamma ~2: percepción lineal
+            uint32_t duty = (uint32_t)x;   // barrido lineal (diente de sierra)
             pwm_set_duty(duty);
             ultimo_tick_pwm = tick;
         }

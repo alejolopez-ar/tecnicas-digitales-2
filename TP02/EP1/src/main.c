@@ -9,6 +9,7 @@
 #define GPIOC_CRH     *(volatile uint32_t *) (GPIOC_BASE + 0x04)
 #define GPIOC_ODR     *(volatile uint32_t *) (GPIOC_BASE + 0x0C)
 #define GPIOB_CRL     *(volatile uint32_t *) (GPIOB_BASE + 0x00)
+#define GPIOB_CRH     *(volatile uint32_t *) (GPIOB_BASE + 0x04)
 #define GPIOB_ODR     *(volatile uint32_t *) (GPIOB_BASE + 0x0C)
 
 // bit fields
@@ -17,6 +18,7 @@
 #define RCC_AFIOEN    (1 << 0)
 #define GPIOC13       (1UL << 13)
 #define GPIOB1       (1UL << 1)
+#define GPIOB10      (1UL << 10)
 
 
 // --- Registros del SysTick (Cortex-M Core) ---
@@ -59,7 +61,7 @@ void extint_init(void)
 
 void EXTI0_handler(void)
 {
-    GPIOB_ODR ^= GPIOB1;           // alternar PB1
+    GPIOB_ODR ^= GPIOB10;          // alternar PB10 (LED de la barra)
     EXTI_PR = (1 << 0);            // limpiar pending flag (W1C)
 }
 
@@ -90,9 +92,13 @@ void main(void)
     GPIOC_CRH &= 0xFF0FFFFF;
     GPIOC_CRH |= 0x00200000;
 
-    // PB0 input flotante, PB1 output 2MHz push-pull
+    // PB0 input flotante (boton EXTI0), PB1 input flotante (boton, sin uso en EP1)
     GPIOB_CRL &= 0xFFFFFF00;
-    GPIOB_CRL |= 0x00000024;
+    GPIOB_CRL |= 0x00000044;
+
+    // PB10 output 2MHz push-pull (LED conmutado por el boton)
+    GPIOB_CRH &= ~(0xF << 8);
+    GPIOB_CRH |= (0x2 << 8);
 
     systick_init_ms();
     extint_init();

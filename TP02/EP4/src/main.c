@@ -144,7 +144,9 @@ int main(void)
 
     // Variables para guardar el momento del último cambio de cada LED
     uint32_t ultimo_tick_pc13 = tick;
-
+    usart_send_string("Comandos:\n");
+    usart_send_string("LED1ON/LED1OFF controla el del en PB9\n");
+    usart_send_string("ADC1 devuelve el valor (0-4096) del adc en PA1");
     while (1)
     {
         // Control asíncrono para el LED en PC13 (ej. parpadeo cada 500 ms)
