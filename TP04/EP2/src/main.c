@@ -1,0 +1,142 @@
+# include "stm32f1xx.h"
+# include "FreeRTOS.h"
+# include "task.h"
+# include "queue.h"
+# include <stdio.h>
+
+volatile uint32_t ulIdleCycleCount = 0UL;
+QueueHandle_t xQueue;
+
+void usart_send_char(char c){
+    while(!(USART1-> SR & USART_SR_TXE));
+    USART1->DR = c;
+}
+
+void usart_send_string(char* string){
+    while(*string)
+        usart_send_char(*string++);
+}
+
+uint16_t ADC_read(void)
+{
+        // Leer ADC sensor de temperatura
+        ADC1->CR2 |= ADC_CR2_SWSTART; // Iniciar conversión (SWSTART)
+        while (!(ADC1->SR & ADC_SR_EOC)); // Esperar a que la conversión termine (EOC)
+        return  ADC1->DR & 0x0FFF; // Leer el valor del ADC externo
+
+}
+
+void ADC_init(void)
+{
+    RCC->APB2ENR |= RCC_APB2ENR_ADC1EN;
+    RCC->CFGR |= RCC_CFGR_ADCPRE_DIV6;
+    ADC1->CR2 |= ADC_CR2_EXTSEL;     // EXTSEL = 111: software trigger (SWSTART)
+    ADC1->CR2 |= ADC_CR2_EXTTRIG;       // EXTTRIG: habilitar disparo por evento externo
+    ADC1->CR2 |= ADC_CR2_TSVREFE;       // TSVREFE: habilitar sensor de temperatura (canal 16)
+    ADC1->SQR3 = 16;              // Canal 16 temperatura interna
+    ADC1->SMPR1 |= ADC_SMPR1_SMP16;   // 0b111 en el campo SMP16
+
+    ADC1->CR2 |= ADC_CR2_ADON;        // ADON: encender el ADC (primer pulso = power up)
+    for(volatile int i = 0; i < 250000;i++);
+    ADC1->CR2 |= ADC_CR2_CAL;
+    while(ADC1->CR2 & ADC_CR2_CAL);
+}
+
+void vADCTask ( void * pvParameters ) {
+    ( void ) pvParameters ;
+    uint16_t adc_value;
+    while (1)
+    {
+        vTaskDelay ( pdMS_TO_TICKS (100) ) ;
+        adc_value = ADC_read();
+        xQueueSendToBack(xQueue, (void*)&adc_value, 0);
+    }
+}
+
+void vBlinkTask ( void * pvParameters ) {
+    ( void ) pvParameters ;
+    while (1)
+    {
+        GPIOC -> BSRR = GPIO_BSRR_BR13 ; // LED ON
+        vTaskDelay ( pdMS_TO_TICKS (100) ) ;
+        GPIOC -> BSRR = GPIO_BSRR_BS13 ; // LED OFF
+        vTaskDelay ( pdMS_TO_TICKS (100) ) ;
+    }
+}
+
+void vTelemetryTask ( void * pvParameters ) {
+    ( void ) pvParameters ;
+    char buff[128] = {0};
+    uint16_t rValue;
+    float  Vsense;
+    float Tnueva = 0, Tanterior = 0, Tmedida;
+    const float alpha = 0.1;
+    BaseType_t xStatus;
+    const TickType_t xTicksToWait = pdMS_TO_TICKS( 100 );
+    while (1)
+    {
+        xStatus=xQueueReceive(xQueue,(void*)&rValue,xTicksToWait);
+        if( xStatus == pdPASS ) {
+            Vsense = (rValue*3.3) / 4096.0;
+            Tmedida = ((1.43-Vsense)/0.0043)+25;
+
+            //Filtro IIR 1er orden
+            Tnueva = alpha * Tmedida + (1.0 - alpha) * Tanterior; 
+            Tanterior = Tnueva;
+
+            sprintf(buff,"Valor del adc crudo: %d\n",rValue);
+            usart_send_string(buff);
+            sprintf(buff,"Temperatura cruda: %d C\n ",(int)Tmedida);
+            usart_send_string(buff);
+            sprintf(buff,"Temperatura filtro: %d C\n ",(int)Tnueva);
+            usart_send_string(buff);
+        }
+    }
+}
+
+
+void vApplicationIdleHook( void  )
+{
+/* incrementa la variable */
+    ulIdleCycleCount++;
+}
+
+void usart1_init(void){
+    RCC->APB2ENR |= RCC_APB2ENR_USART1EN | RCC_APB2ENR_IOPAEN | RCC_APB2ENR_AFIOEN ;
+    GPIOA->CRH &= ~(GPIO_CRH_CNF10 | GPIO_CRH_MODE10);
+    GPIOA->CRH &= ~(GPIO_CRH_CNF9 | GPIO_CRH_MODE9);
+    GPIOA->CRH |= GPIO_CRH_CNF10_0;
+    GPIOA->CRH |= GPIO_CRH_CNF9_1 | GPIO_CRH_MODE9;
+
+    USART1->BRR = SystemCoreClock / 115200;
+    USART1->CR1 |= USART_CR1_TE | USART_CR1_UE;
+
+}
+
+
+
+int main ( void ) {
+    SystemCoreClockUpdate () ;
+    // Habilitar reloj GPIOC
+    RCC -> APB2ENR |= RCC_APB2ENR_IOPCEN ;
+    // Configurar PC13 como salida push - pull a 10 MHz
+    GPIOC -> CRH &= ~ GPIO_CRH_CNF13 ;
+    GPIOC -> CRH |= GPIO_CRH_MODE13_0 ;
+    usart1_init();
+    ADC_init();
+    //Crea la cola del ADC
+    xQueue = xQueueCreate( 5, sizeof( int16_t ) );
+    // Crear tarea Blink
+    // Stack : 256 palabras (1024 bytes ) , prioridad 1
+    BaseType_t res = xTaskCreate ( vBlinkTask , " Blink " , 256 , NULL , 10 , NULL ) ;
+    BaseType_t res2 = xTaskCreate ( vTelemetryTask , " Telemetry " , 256 , NULL , 5 , NULL ) ;
+    BaseType_t res3 = xTaskCreate ( vADCTask , " ADC " , 256 , NULL , 1 , NULL ) ;
+
+    if ( res == pdPASS && res2 == pdPASS && res3 == pdPASS )
+    {
+    // Arrancar scheduler
+    vTaskStartScheduler () ;
+    }
+    // Nunca deberia llegar aqui
+    for (;;) ;
+}
