@@ -45,11 +45,12 @@ void ADC_init(void)
 void vADCTask ( void * pvParameters ) {
     ( void ) pvParameters ;
     uint16_t adc_value;
+    TickType_t ticksStart = xTaskGetTickCount();
     while (1)
     {
-        vTaskDelay ( pdMS_TO_TICKS (100) ) ;
         adc_value = ADC_read();
         xQueueSendToBack(xQueue, (void*)&adc_value, 0);
+        vTaskDelayUntil ( &ticksStart ,pdMS_TO_TICKS (100) ) ;
     }
 }
 
@@ -72,10 +73,9 @@ void vTelemetryTask ( void * pvParameters ) {
     float Tnueva = 0, Tanterior = 0, Tmedida;
     const float alpha = 0.1;
     BaseType_t xStatus;
-    const TickType_t xTicksToWait = pdMS_TO_TICKS( 100 );
     while (1)
     {
-        xStatus=xQueueReceive(xQueue,(void*)&rValue,xTicksToWait);
+        xStatus=xQueueReceive(xQueue,(void*)&rValue,portMAX_DELAY);
         if( xStatus == pdPASS ) {
             Vsense = (rValue*3.3) / 4096.0;
             Tmedida = ((1.43-Vsense)/0.0043)+25;
@@ -128,9 +128,9 @@ int main ( void ) {
     xQueue = xQueueCreate( 5, sizeof( int16_t ) );
     // Crear tarea Blink
     // Stack : 256 palabras (1024 bytes ) , prioridad 1
-    BaseType_t res = xTaskCreate ( vBlinkTask , " Blink " , 256 , NULL , 10 , NULL ) ;
-    BaseType_t res2 = xTaskCreate ( vTelemetryTask , " Telemetry " , 256 , NULL , 5 , NULL ) ;
-    BaseType_t res3 = xTaskCreate ( vADCTask , " ADC " , 256 , NULL , 1 , NULL ) ;
+    BaseType_t res = xTaskCreate ( vBlinkTask , " Blink " , 256 , NULL , 4 , NULL ) ;
+    BaseType_t res2 = xTaskCreate ( vTelemetryTask , " Telemetry " , 256 , NULL , 1 , NULL ) ;
+    BaseType_t res3 = xTaskCreate ( vADCTask , " ADC " , 256 , NULL , 5 , NULL ) ;
 
     if ( res == pdPASS && res2 == pdPASS && res3 == pdPASS )
     {
