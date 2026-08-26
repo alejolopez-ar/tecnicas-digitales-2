@@ -30,9 +30,13 @@ void vBlinkTask ( void * pvParameters ) {
 void vTelemetryTask ( void * pvParameters ) {
     ( void ) pvParameters ;
     char buff[128] = {0};
+    uint32_t lastcount = 0;
+    uint32_t diferencia = 0;
     while (1)
     {
-        sprintf(buff,"Sistema Operativo Ejecutando idle: %ld\n",ulIdleCycleCount);
+        diferencia = ulIdleCycleCount - lastcount;
+        lastcount = ulIdleCycleCount;
+        sprintf(buff,"Sistema Operativo Ejecutando idle: %ld\n",diferencia);
         usart_send_string(buff);
         vTaskDelay ( pdMS_TO_TICKS (2000) );
     }
