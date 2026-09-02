@@ -12,3 +12,7 @@ build/
 
 rtos/
 *.map
+
+
+#verilog
+sim/
