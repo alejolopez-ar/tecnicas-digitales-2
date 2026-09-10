@@ -1,4 +1,4 @@
-//TP5 Ejercicio 5
+//TP5 Ejercicio 6
 //alu + flags
 
 module alu #(parameter N = 4) (

@@ -25,7 +25,7 @@ module tb_alu;
     $dumpvars(0, tb_alu);
     A = 'd5;
     B = 'd3;
-    F = 'b000;
+    F = 'b0;
     //Transferencia 0000
     #5
     F = 'b0000;
