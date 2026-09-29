@@ -72,9 +72,9 @@ int main ( void ) {
     GPIOC -> CRH |= GPIO_CRH_MODE13_0 ;
     usart1_init();
     // Crear tarea Blink
-    // Stack : 256 palabras (1024 bytes ) , prioridad 1
-    BaseType_t res = xTaskCreate ( vBlinkTask , " Blink " , 256 , NULL , 1 , NULL ) ;
-    BaseType_t res2 = xTaskCreate ( vTelemetryTask , " Telemetry " , 256 , NULL , 2 , NULL ) ;
+    // Stack : 256 palabras (1024 bytes ) , prioridad 2 (mayor que Telemetry)
+    BaseType_t res = xTaskCreate ( vBlinkTask , " Blink " , 256 , NULL , 2 , NULL ) ;
+    BaseType_t res2 = xTaskCreate ( vTelemetryTask , " Telemetry " , 256 , NULL , 1 , NULL ) ;
 
     if ( res == pdPASS && res2 == pdPASS)
     {

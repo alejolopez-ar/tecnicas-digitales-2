@@ -49,6 +49,7 @@ void ADC_init(void)
     
     ADC1->SR &= ~ADC_SR_EOC;
     ADC1->CR1 |= ADC_CR1_EOCIE;
+    NVIC_SetPriority(ADC1_2_IRQn, 6);
     NVIC_EnableIRQ(ADC1_2_IRQn);
 }
 
