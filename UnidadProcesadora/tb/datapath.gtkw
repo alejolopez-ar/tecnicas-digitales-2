@@ -1,0 +1,48 @@
+[dumpfile] "sim/dump.vcd"
+[timestart] 0
+[size] 1600 900
+[signals_width] 220
+[sst_expanded] 1
+[sst_vpaned_height] 260
+*-15.000000 0 -1 -1 -1 -1 -1 -1 -1
+@28
+tb_datapath.clk
+@820
+tb_datapath.microop[127:0]
+@200
+-Palabra de control
+@24
+tb_datapath.DA[2:0]
+tb_datapath.AA[2:0]
+tb_datapath.BA[2:0]
+@28
+tb_datapath.MB
+@24
+tb_datapath.FS[3:0]
+@28
+tb_datapath.MD
+tb_datapath.RW
+@200
+-Entradas / salidas
+@24
+tb_datapath.constant_in[7:0]
+tb_datapath.data_in[7:0]
+tb_datapath.address_out[7:0]
+tb_datapath.data_out[7:0]
+@200
+-Banco de registros
+@24
+tb_datapath.R0[7:0]
+tb_datapath.R1[7:0]
+tb_datapath.R2[7:0]
+tb_datapath.R3[7:0]
+tb_datapath.R4[7:0]
+tb_datapath.R5[7:0]
+tb_datapath.R6[7:0]
+tb_datapath.R7[7:0]
+@200
+-Status (V C N Z)
+@28
+tb_datapath.status[3:0]
+[pattern_trace] 1
+[pattern_trace] 0
