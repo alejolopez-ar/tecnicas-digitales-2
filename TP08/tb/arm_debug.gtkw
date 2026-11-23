@@ -1,0 +1,33 @@
+[*] TP08 - senales del Lab 9 + las de las modificaciones (CMP, shifter, EOR, LDRB)
+[*] gtkwave sim/arm_memfile3.vcd tb/arm_debug.gtkw
+[timestart] 0
+[size] 1600 900
+*-20.000000 0 -1
+@28
+tb_arm.clk
+tb_arm.reset
+@22
+tb_arm.dut.PC[31:0]
+tb_arm.dut.Instr[31:0]
+tb_arm.dut.arm.dp.SrcA[31:0]
+tb_arm.dut.arm.dp.WriteData[31:0]
+tb_arm.dut.arm.dp.ShiftedB[31:0]
+tb_arm.dut.arm.dp.SrcB[31:0]
+@24
+tb_arm.dut.arm.ALUControl[2:0]
+@22
+tb_arm.dut.arm.ALUResult[31:0]
+@28
+tb_arm.dut.arm.dp.alu.ALUFlags[3:0]
+tb_arm.dut.arm.c.cl.Flags[3:0]
+tb_arm.dut.arm.c.cl.CondEx
+tb_arm.dut.arm.c.NoWrite
+tb_arm.dut.arm.RegWrite
+tb_arm.MemWrite
+tb_arm.dut.arm.ByteLoad
+@22
+tb_arm.dut.ReadData[31:0]
+tb_arm.dut.arm.dp.LoadData[31:0]
+tb_arm.dut.arm.dp.Result[31:0]
+[pattern_trace] 1
+[pattern_trace] 0

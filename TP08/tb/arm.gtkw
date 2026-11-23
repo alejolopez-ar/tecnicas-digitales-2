@@ -1,0 +1,19 @@
+[*] TP08 - senales pedidas por el Lab 9, en este orden y en hex
+[*] gtkwave sim/arm_memfile3.vcd tb/arm.gtkw
+[timestart] 0
+[size] 1600 600
+*-20.000000 0 -1
+@28
+tb_arm.clk
+tb_arm.reset
+@22
+tb_arm.dut.PC[31:0]
+tb_arm.dut.Instr[31:0]
+tb_arm.dut.arm.ALUResult[31:0]
+tb_arm.WriteData[31:0]
+@28
+tb_arm.MemWrite
+@22
+tb_arm.dut.ReadData[31:0]
+[pattern_trace] 1
+[pattern_trace] 0
