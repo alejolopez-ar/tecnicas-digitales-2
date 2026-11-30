@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 //Mux 2 a 1 con ancho de palabra parametrizable
 
 module mux_2_1 #(parameter N = 8) (

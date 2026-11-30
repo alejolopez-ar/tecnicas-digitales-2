@@ -109,9 +109,35 @@ module tb_datapath;
         @(posedge clk); #1 check(R5, 0, "R5");
         @(negedge clk);
 
+        // Casos extra (no estan en la Tabla 8-7) para ejercitar V, C y sr
+        constant_in = 8'd127;
+        micro(16'b110_110_000_1_0010_0_1, "R6 <- R6 + 127");
+        check(status, 4'b1010, "status (V=1, N=1)");     // 6 + 127 = 133 > 127
+        @(posedge clk); #1 check(R6, 133, "R6");
+        @(negedge clk);
+        constant_in = '0;
+
+        micro(16'b010_010_010_0_0101_0_1, "R2 <- R2 - R2");
+        check(status, 4'b0101, "status (C=1, Z=1)");
+        @(posedge clk); #1 check(R2, 0, "R2");
+        @(negedge clk);
+
+        micro(16'b111_111_000_0_0110_0_1, "R7 <- R7 - 1");
+        check(status, 4'b0100, "status (C=1)");          // 8 + 0xFF = 0x107
+        @(posedge clk); #1 check(R7, 7, "R7");
+        @(negedge clk);
+
+        micro(16'b011_000_011_0_1101_0_1, "R3 <- sr R3");
+        @(posedge clk); #1 check(R3, 1, "R3");
+        @(negedge clk);
+
+        micro(16'b001_000_100_0_1100_0_1, "R1 <- R4 (F=B)");
+        @(posedge clk); #1 check(R1, 18, "R1");
+        @(negedge clk);
+
         microop = "fin";
         @(negedge clk);
-        $display("\nErrores: %0d", errores);
+        $display("\nRESULTADO: %s (%0d errores)", errores ? "FALLA" : "PASA", errores);
         $finish;
     end
 
