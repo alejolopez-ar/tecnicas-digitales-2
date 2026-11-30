@@ -10,6 +10,7 @@ module tb_ram3port;
   logic [2:0]A1,A2,A3;
   logic [N-1:0] WD3;
   logic [N-1:0] RD1,RD2;
+  integer errores = 0;
 
   ram3port #(N) DUT (
     .clk(clk),
@@ -25,6 +26,22 @@ module tb_ram3port;
 
   always #5 clk = ~clk; // Clock 100 MHz
 
+  // Escribe un dato con WE3 durante un flanco
+  task automatic escribir(input [2:0] dir, input [N-1:0] dato, input we);
+    @(negedge clk) A3 = dir; WD3 = dato; WE3 = we;
+    @(negedge clk) WE3 = 0;
+  endtask
+
+  // Lee los dos puertos a la vez (combinacional, sin esperar flanco)
+  task automatic leer(input [2:0] d1, d2, input [N-1:0] e1, e2, input string que);
+    A1 = d1; A2 = d2;
+    #1;
+    if (RD1 !== e1 || RD2 !== e2) begin
+      errores++;
+      $display("  FALLA %-34s RD1(R%0d)=%b RD2(R%0d)=%b  esperado %b %b", que, d1, RD1, d2, RD2, e1, e2);
+    end else
+      $display("  ok    %-34s RD1(R%0d)=%b RD2(R%0d)=%b", que, d1, RD1, d2, RD2);
+  endtask
 
   initial begin
     $dumpfile("sim/dump.vcd");
@@ -38,41 +55,37 @@ module tb_ram3port;
     reset = 1;
     @(negedge clk)
     reset = 0;
-    #5
 
+    leer(7, 0, 4'b0000, 4'b0000, "despues de reset");
 
-    //Lee A1 = R7 y A2 = 000
-    @(negedge clk)
-      A1 = 'd7;
-      #1
-      $display("RD1 = b%b | RD2 = b%b",RD1,RD2);;
-      A1 = 'd0;
+    //Escritura de R1 y R5, lectura posterior simultanea
+    escribir(1, 4'b0110, 1);
+    escribir(5, 4'b0101, 1);
+    leer(1, 5, 4'b0110, 4'b0101, "lectura simultanea R1 y R5");
 
+    //Se cargan todos los registros con valores distintos
+    for (int k = 1; k < 8; k++) escribir(k, 4'(k + 8), 1);
+    for (int k = 1; k < 8; k++) leer(k, 8 - k, 4'(k + 8), 4'(16 - k), "lectura de todos");
+    leer(3, 3, 4'b1011, 4'b1011, "mismo registro por los dos puertos");
 
-    //Carga datos en R1 y R5
-    @(negedge clk)
-      A3 = 'd1;
-      WD3 = 'b0110;
-      WE3 = 1;
-    @(negedge clk)
-      WE3 = 0;
+    //WE3 = 0: no escribe aunque A3 y WD3 esten puestos
+    escribir(2, 4'b1111, 0);
+    leer(2, 1, 4'b1010, 4'b1001, "WE3=0 no escribe R2");
 
-    @(negedge clk)
-      A3 = 'd5;
-      WD3 = 'b0101;
-      WE3 = 1;
-    @(negedge clk)
-      WE3 = 0;
+    //Direccion 000: no es un registro, se lee 0 y no se escribe
+    escribir(0, 4'b1111, 1);
+    leer(0, 0, 4'b0000, 4'b0000, "direccion 000 lee 0000");
+    for (int k = 1; k < 8; k++) leer(k, k, 4'(k + 8), 4'(k + 8), "A3=000 no modifica");
 
-    //Lee R1 por A1 y R5 por A2
-    @(negedge clk)
-      A1 = 'd1;
-      A2 = 'd5;
-      #1
-      $display("RD1 = b%b | RD2 = b%b",RD1,RD2);
-    #10
+    //Lectura y escritura en el mismo ciclo: el dato nuevo aparece despues del flanco
+    @(negedge clk) A3 = 4; WD3 = 4'b0001; WE3 = 1;
+    leer(4, 4, 4'b1100, 4'b1100, "antes del flanco (valor viejo)");
+    @(posedge clk) #1;
+    leer(4, 4, 4'b0001, 4'b0001, "despues del flanco (valor nuevo)");
+    @(negedge clk) WE3 = 0;
+
+    $display("\nRESULTADO: %s (%0d errores)", errores ? "FALLA" : "PASA", errores);
     $finish;
   end
-
 
 endmodule

@@ -3,18 +3,24 @@
 set -e
 cd "$(dirname "$0")"
 
+# Fuentes del ejercicio (los que reusan modulos de ejercicios anteriores los agregan aca)
+SRCS="src/*.v"
+
 mkdir -p sim
 
 echo ">>> Compilando con iverilog..."
-iverilog -g2012 -o sim/out src/*.v tb/*.v
+iverilog -g2012 -o sim/out $SRCS tb/*.v
 
 echo ">>> Simulando..."
-vvp sim/out
+vvp -n sim/out
 
 echo ""
 echo "VCD generado: sim/dump.vcd"
 
-read -p "Abrir gtkwave? (y/n) " resp
-if [[ "$resp" == "y" || "$resp" == "Y" ]]; then
-    gtkwave sim/dump.vcd
+# Solo pregunta si hay terminal (run_all.sh lo corre sin)
+if [ -t 0 ]; then
+    read -p "Abrir gtkwave? (y/n) " resp
+    if [[ "$resp" == "y" || "$resp" == "Y" ]]; then
+        gtkwave sim/dump.vcd
+    fi
 fi

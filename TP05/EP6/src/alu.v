@@ -1,45 +1,58 @@
 //TP5 Ejercicio 6
 //alu + flags
+//Igual a la ALU del Ej. 5 con las cuatro salidas de estado flags = {V, S, Z, C}.
+//Las flags son combinacionales; el registro de banderas (con reloj) esta en la UP (Ej. 8).
+//
+// C: acarreo de salida de la seccion aritmetica (0 en operaciones logicas)
+// V: desborde con signo (0 en operaciones logicas)
+// Z: todos los bits de result en cero
+// S: bit mas significativo de result
+
+// Etapa logica de un bit: las cuatro compuertas y un mux 4 a 1
+module etapa_logica (
+    input  logic a, b,
+    input  logic s1, s0,
+    output logic r
+);
+    always_comb
+        case ({s1, s0})
+            2'b00: r = a & b;
+            2'b01: r = a | b;
+            2'b10: r = a ^ b;
+            2'b11: r = ~a;
+        endcase
+endmodule
 
 module alu #(parameter N = 4) (
-    input logic clk, rst,
-    input logic [N-1:0] A,B,
-    input logic [3:0] F, //select
-    output logic Cout,
+    input  logic [N-1:0] a, b,
+    input  logic [3:0] F, //select
     output logic [3:0] flags, // V S Z C
     output logic [N-1:0] result //salida
 );
-    logic [N-1:0] Y, sum;
-    wire C, V, Z, S;
+    logic [N-1:0] sum, logica;
+    logic cout, c_msb;
+    logic V, S, Z, C;
 
-    assign Y = B*F[1] + ~B*F[2];
+    // Seccion aritmetica
+    ej4 #(.N(N)) ARIT (.A(a), .B(b), .F(F[2:0]), .sum(sum), .cout(cout), .c_msb(c_msb));
 
-    assign {Cout,sum} = A + Y + F[0];
+    // Seccion logica
+    genvar i;
+    generate
+        for (i = 0; i < N; i++) begin : etapa
+            etapa_logica L (.a(a[i]), .b(b[i]), .s1(F[2]), .s0(F[1]), .r(logica[i]));
+        end
+    endgenerate
 
-    //F[3] = 1 -> modo logic
-    always_comb begin
-        casex (F[3:1])
-            'b0??: result = sum;
-            'b100: result = A & B;
-            'b101: result = A | B;
-            'b110: result = A ^ B;
-            'b111: result = ~A;
-        endcase
-    end
+    // Seleccion del resultado
+    assign result = F[3] ? logica : sum;
 
-    assign C = Cout;
+    // Banderas
+    assign C = F[3] ? 1'b0 : cout;
+    assign V = F[3] ? 1'b0 : cout ^ c_msb;   // acarreo hacia y desde el bit de signo distintos
+    assign Z = (result == '0);
     assign S = result[N-1];
-    assign Z = F[3] ? 1'b0 : (result == 'b0);
-    assign V =  F[3] ? 1'b0 : (A[N-1] & Y[N-1] & !sum[N-1]) | 
-                              (!A[N-1] & !Y[N-1] & sum[N-1]);
 
-    always_ff @( posedge clk ) begin
-        if(rst) begin
-            flags = 'b0;
-        end
-        else begin
-            flags <= {V, S, Z, C};
-        end
-    end
+    assign flags = {V, S, Z, C};
 
 endmodule
